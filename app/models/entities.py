@@ -37,6 +37,8 @@ class Equipment(Base):
     external_id: Mapped[str] = mapped_column(String(120))
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     equipment_type: Mapped[str] = mapped_column(String(50), default="meter")
+    capacity_mw: Mapped[float | None] = mapped_column(Float, nullable=True)
+    nominal_kv: Mapped[float | None] = mapped_column(Float, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 class TelemetryReading(Base):

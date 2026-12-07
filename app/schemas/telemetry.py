@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing import Any
 
 class StationCreate(BaseModel):
-    code: str
+    code: str = Field(pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$")
     name: str
     classification: str = Field(pattern="^(genco|bilateral_genco)$")
     technology: str | None = None

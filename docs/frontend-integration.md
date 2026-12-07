@@ -2,80 +2,64 @@
 
 Base URL: `https://<telemetry-host>/api/v1`
 
-REST requests use `X-API-Key`. All timestamps returned by the service are UTC ISO-8601. JSON measurements use normalized field names and numeric values where parsing is possible; unavailable/non-numeric values are `null` or retained as a string where appropriate.
+REST requests use `X-API-Key`. Server-generated timestamps are UTC ISO-8601 with an explicit `+00:00` offset. Canonical measurements are numbers or `null`; zero is valid and must not be treated as missing.
 
-## 1. List stations
+## 1. Canonical reading
 
-`GET /stations?classification=bilateral_genco&search=steel`
-
-```json
-[
-  {
-    "id": "<uuid>",
-    "code": "pulkit-alloy-steel-ikorodu",
-    "name": "Pulkit Alloy & Steel Ikorodu",
-    "classification": "bilateral_genco",
-    "technology": "industrial",
-    "location": "Ikorodu",
-    "installed_capacity_mw": null,
-    "active": true
-  }
-]
-```
-
-`classification` is `genco` or `bilateral_genco`. It is registry metadata, not derived from the topic.
-
-## 2. Station latest state
-
-`GET /stations/{station_id}/latest`
+Fleet latest and `telemetry.updated` WebSocket events use the same reading object:
 
 ```json
 {
-  "station_id": "<uuid>",
-  "equipment": [
-    {
-      "topic": "ndphc/pulkit/lagos/pd",
-      "source_id": "pulkitSteel",
-      "equipment_external_id": "psl1",
-      "equipment_type": "line",
-      "measurement_type": "td",
-      "measurements": {
-        "active_power_mw": 0.54,
-        "current_a": 2.56,
-        "voltage_kv": 132.75,
-        "reactive_power_mvar": 0.22,
-        "power_factor": 0.92,
-        "frequency_hz": 50.07
-      },
-      "source_time": "18:38:30",
-      "received_at": "2026-12-07T18:38:30+00:00",
-      "quality_flags": []
-    }
-  ]
+  "station_id": "kashimbila",
+  "unit_id": "unit1",
+  "ts": "2026-12-07T14:05:00+00:00",
+  "mw": 9.57,
+  "kv": 6.43,
+  "mvar": 0.53,
+  "pf": 0.998,
+  "hz": 50.02
 }
 ```
 
-The example is illustrative. The service returns the latest cached reading per equipment identity; station-level direct readings use the `station` identity. A station with no data returns `status: no_data`.
+Measurements use fixed units: MW, kV, MVAr, PF and Hz. PF is signed; values outside [-1, 1] are returned as `null`. Invalid/non-finite values are `null`. The original source payload remains stored for traceability. `ts` uses reception time because some source timestamps are time-only and have no reliable date or timezone.
 
-## 3. Historical readings
+## 2. Station and unit catalog
 
-`GET /stations/{station_id}/history?from=2026-12-07T00:00:00Z&to=2026-12-07T23:59:59Z&limit=1000&offset=0`
+`GET /stations`
 
-Returns `data` and `pagination`. The maximum range is 31 days per request and the maximum page size is configured by `HISTORY_MAX_LIMIT`. Currently `interval=raw` is implemented. Aggregate intervals are reserved but not enabled.
+Returns `{ "server_time": "...", "stations": [...] }`. Each station has `id`, `name`, `type`, `zone` and `units`. The public station `id` is its stable lowercase registry code. `type` is `gas`, `hydro`, `steam` or `other`. The response is ETag-cacheable.
 
-## 4. Communication status
+Each unit has `id`, `name`, `capacity_mw` and `nominal_kv`. The current source CSVs do not contain a complete unit inventory, capacity or nominal-voltage values. Unit records are active generator equipment rows; unit metadata is nullable until configured. The registry must be populated with all installed units and their per-unit metadata to list units that have never reported and provide gauge capacities. Do not copy station totals onto each unit.
+
+## 3. Fleet latest snapshot
+
+`GET /readings/latest`
+
+
+## 4. Time-aligned history
+
+`GET /readings/history?station_id=kashimbila&from=2026-12-06T14:06:00%2B01:00&to=2026-12-07T14:05:00%2B01:00&resolution=1`
+
+`resolution` is in minutes and accepts `1`, `5`, `15`, `30` or `60`. Both timestamps must include an explicit offset. The maximum range is 31 days per request. The response includes one same-length series array per metric and unit, plus `station_id`, `from`, `to` and `resolution_min`.
+
+Buckets are anchored at the requested `from`; each bucket uses its latest reading, and missing buckets remain `null` (there is no carry-forward). There is no separate timestamps array: index `i` corresponds to `from + i * resolution_min`, with a possibly partial final bucket.
+
+The legacy `/stations/{station_id}/latest` and `/stations/{station_id}/history` routes remain available to existing clients, but retain their raw-record response shapes. Use the fleet routes above for the dashboard contract.
+
+
+## 5. Communication status
 
 `GET /stations/{station_id}/status`
 
 Returns `online`, `offline` or `unknown`, the last-seen time, seconds since last message and last topic. The initial online threshold is configurable with `ONLINE_THRESHOLD_SECONDS`; tune it to the actual publication cadence per station.
 
-## 5. Summary
+## 6. Summary
 
 `GET /telemetry/summary`
 
 Returns station count and counts by classification. It deliberately does not publish a fleet MW total yet: correct totals require an agreed latest-reading selection rule, equipment inclusion/exclusion and direction/sign conventions.
 
-## 6. WebSocket connection
+## 7. WebSocket connection
 
 First obtain a one-time ticket over authenticated HTTPS:
 
@@ -98,7 +82,7 @@ Server sends:
 Subscribe:
 
 ```json
-{"action":"subscribe","filters":{"station_id":"<uuid>","classification":"bilateral_genco"}}
+{"action":"subscribe","filters":{"station_id":"kashimbila","classification":"genco"}}
 ```
 
 Unsubscribe from all filters:
@@ -125,29 +109,31 @@ Telemetry event:
 {
   "event":"telemetry.updated",
   "data": {
-    "station_id":"<uuid>",
-    "station":{"station_code":"pulkit-alloy-steel-ikorodu","station_name":"Pulkit Alloy & Steel Ikorodu","classification":"bilateral_genco","location":"Ikorodu"},
-    "equipment_type":"line",
-    "equipment_external_id":"psl1",
-    "measurement_type":"td",
-    "measurements":{"active_power_mw":0.54,"voltage_kv":132.75},
-    "received_at":"2026-12-07T18:38:30+00:00"
-  }
+    "station_id":"kashimbila",
+    "unit_id":"unit1",
+    "ts":"2026-12-07T14:05:00+00:00",
+    "mw":9.57,
+    "kv":6.43,
+    "mvar":0.53,
+    "pf":0.998,
+    "hz":50.02
+  },
+  "meta": {"classification":"genco"}
 }
 ```
 
-The full event also contains `topic`, source identifiers, raw payload and quality flags. Use `received_at` to order events. WebSocket events are live notifications; use REST latest/history for initial state and recovery after disconnect. Redis Pub/Sub is not a historical event log.
+The `data` object is the canonical reading. `meta.classification` supports the classification subscription filter and is not part of the reading. WebSocket events are live notifications; use REST latest/history for initial state and recovery after disconnect. Redis Pub/Sub is not a historical event log.
 
-## 7. Error handling
+## 8. Error handling
 
-REST errors use FastAPI's standard `{"detail":"..."}` response. Relevant status codes include 401 (missing/invalid key), 403 (scope), 404 (unknown station), 409 (duplicate station code/topic), 422 (invalid query/body), 501 (aggregate interval not yet implemented).
+REST errors use FastAPI's standard `{"detail":"..."}` response. Relevant status codes include 401 (missing/invalid key), 403 (scope), 404 (unknown station), 409 (duplicate station code/topic), and 422 (invalid query/body, unsupported resolution, timezone-less history bounds).
 
-## 8. Frontend recommendations
+## 9. Frontend recommendations
 
-- Fetch station registry and each selected station's latest snapshot on page load.
+- Fetch the station catalog and one fleet latest snapshot on page load.
 - Obtain a WebSocket ticket and connect; subscribe only to the currently visible scope.
-- Apply `telemetry.updated` events to the local latest-state cache.
+- Apply the canonical `telemetry.updated.data` reading to the local latest-state cache.
 - On reconnect, fetch latest snapshots again before resuming live updates; do not assume missed Pub/Sub messages will be replayed.
-- Use the raw history endpoint for charts until aggregate endpoints are enabled.
-- Treat missing values as unavailable, not zero. Treat negative MW as a valid signed reading unless the business rules say otherwise.
-- Display quality flags and stale/offline status instead of silently hiding questionable data.
+- Use `/readings/history` for charts and infer point times from `from` and `resolution_min`.
+- Treat `null` as unavailable and `mw: 0` as reporting standby. Preserve negative MW and signed PF.
+- Distinguish an empty latest slot (`ts: null`) from a recent zero-MW reading.

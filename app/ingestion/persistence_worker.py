@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.entities import Station, TopicMapping, Equipment, TelemetryReading, UnknownTopic, DeviceStatus
 from app.core.redis import redis
+from app.services.readings import canonical_reading
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("telemetry-persistor")
@@ -20,9 +21,11 @@ async def persist(record: dict):
         mapping = await db.scalar(select(TopicMapping).where(TopicMapping.topic == record["topic"], TopicMapping.active.is_(True)))
         station_id = mapping.station_id if mapping else None
         station_info = None
+        station_public_id = None
         if station_id:
             station = await db.get(Station, station_id)
             if station:
+                station_public_id = station.code
                 station_info = {"station_code": station.code, "station_name": station.name, "classification": station.classification, "location": station.location}
         equipment_id = None
         if station_id and record.get("equipment_external_id"):
@@ -52,15 +55,21 @@ async def persist(record: dict):
                 db.add(DeviceStatus(station_id=station_id, last_seen_at=received, status="online", last_topic=record["topic"]))
         await db.commit()
         record["station_id"] = str(station_id) if station_id else None
+        record["station_public_id"] = station_public_id
         record["equipment_id"] = str(equipment_id) if equipment_id else None
         record["station"] = station_info
     if station_id and came_online:
-        await redis.publish("telemetry:events", json.dumps({"event": "device.online", "data": {"station_id": str(station_id), "station": station_info, "received_at": record["received_at"]}}))
+        await redis.publish("telemetry:events", json.dumps({"event": "device.online", "data": {"station_id": station_public_id, "station": station_info, "received_at": record["received_at"]}}))
     if station_id:
         await redis.hset(f"telemetry:latest:station:{station_id}", (record.get("equipment_type", "equipment") + ":" + record.get("equipment_external_id")) if record.get("equipment_external_id") else "station", json.dumps(record))
         await redis.expire(f"telemetry:latest:station:{station_id}", 86400)
         if equipment_id: await redis.set(f"telemetry:latest:equipment:{equipment_id}", json.dumps(record), ex=86400)
-    await redis.publish("telemetry:events", json.dumps({"event": "telemetry.updated", "data": record}, default=str))
+    reading = canonical_reading(station_public_id, record.get("equipment_external_id"), record["received_at"], record.get("measurements"))
+    await redis.publish("telemetry:events", json.dumps({
+        "event": "telemetry.updated",
+        "data": reading,
+        "meta": {"classification": station_info.get("classification")} if station_info else {},
+    }))
 
 async def run():
     try: await redis.xgroup_create(settings.redis_ingest_stream, settings.redis_ingest_group, id="0", mkstream=True)

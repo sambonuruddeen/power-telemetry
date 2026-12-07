@@ -41,9 +41,13 @@ async def telemetry_socket(websocket: WebSocket):
                     elif command.get("action") == "ping": await websocket.send_json({"event": "pong", "data": {}})
                     else: await websocket.send_json({"event": "error", "data": {"message": "Unsupported action"}})
                 elif result and result.get("data"):
-                    event = json.loads(result["data"]); data = event.get("data", {}); station = data.get("station") or {}
+                    event = json.loads(result["data"])
+                    data = event.get("data", {})
+                    station = data.get("station") or {}
+                    metadata = event.get("meta") or {}
                     if filters["station_id"] and data.get("station_id") != filters["station_id"]: continue
-                    if filters["classification"] and station.get("classification") != filters["classification"]: continue
+                    classification = metadata.get("classification") or station.get("classification")
+                    if filters["classification"] and classification != filters["classification"]: continue
                     await websocket.send_json(event)
     except (WebSocketDisconnect, asyncio.CancelledError):
         pass

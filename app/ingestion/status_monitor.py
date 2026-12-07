@@ -19,7 +19,7 @@ async def run():
                 if row.last_seen_at.timestamp() < cutoff:
                     row.status = "offline"
                     station = await db.get(Station, row.station_id)
-                    await redis.publish("telemetry:events", json.dumps({"event": "device.offline", "data": {"station_id": str(row.station_id), "station": {"station_code": station.code, "station_name": station.name, "classification": station.classification} if station else None, "last_seen_at": row.last_seen_at.isoformat()}}))
+                    await redis.publish("telemetry:events", json.dumps({"event": "device.offline", "data": {"station_id": station.code if station else None, "station": {"station_code": station.code, "station_name": station.name, "classification": station.classification} if station else None, "last_seen_at": row.last_seen_at.isoformat()}}))
             await db.commit()
         await asyncio.sleep(10)
 
