@@ -1,0 +1,47 @@
+code,name,technology,location,topic,message_type
+afam-3,Afam 3,gas,Rivers,ps/afam3/gas/rivers/pd,power_data
+afam-4,Afam 4,gas,Rivers,ps/afam4/gas/rivers/pd,power_data
+afam-5,Afam 5,gas,Rivers,ps/afam5/gas/rivers/pd,power_data
+afam-6,Afam 6,gas,Rivers,ps/afam6/gas/rivers/pd,power_data
+delta-2,Delta 2,gas,Delta,ps/delta2/gas/delta/pd,power_data
+delta-3,Delta 3,gas,Delta,ps/delta3/gas/Delta/pd,power_data
+delta-4-1,Delta 4-1,gas,Delta,ps/delta4-1/gas/Delta/pd,power_data
+delta-4-2,Delta 4-2,gas,Delta,ps/delta4-2/gas/Delta/pd,power_data
+paras-1,Paras 1,gas,Lagos,ps/paras_1/gas/lagos/pd,power_data
+paras-2,Paras 2,gas,Lagos,ps/paras_2/gas/lagos/pd,power_data
+okpai-1,Okpai 1,gas,Delta,ps/okpai_1/gas/delta/pd,power_data
+okpai-2,Okpai 2,steam,Delta,ps/okpai_2/steam/delta/pd,power_data
+shiroro,Shiroro,hydro,Niger,ps/shiroro/hydro/niger/pd,power_data
+egbin,Egbin,steam,Lagos,ps/egbin/steam/lagos/pd,power_data
+ihovbor-ts,Ihovbor TS,thermal,,ihovborts/tv,power_data
+ihovbor-ts,Ihovbor TS,thermal,,ihovborts/status,status
+jebba,Jebba,hydro,Niger,ps/jebba/hydro/niger/pd,power_data
+jebba,Jebba,hydro,Niger,ps/jebba/hydro/niger/status,status
+kainji,Kainji,hydro,Niger,ps/kainji/hydro/niger/pd,power_data
+kainji,Kainji,hydro,Niger,ps/kainji/hydro/niger/status,status
+odukpani-ts,Odukpani TS,thermal,,odukpanits/pv,power_data
+odukpani-ts,Odukpani TS,thermal,,odukpanits/status,status
+omoku-gs,Omoku GS,gas,,omokugs/pv,power_data
+ph-main,PH Main,thermal,,phmains/tv,power_data
+ph-main,PH Main,thermal,,phmains/status,status
+rivers-ipp-ps,Rivers IPP PS,gas,,riversIppPs/pr,power_data
+rivers-ipp-ps,Rivers IPP PS,gas,,riversIppPs/status,status
+sapele-ts,Sapele TS,thermal,,sapelets/pv,power_data
+sapele-ts,Sapele TS,thermal,,sapelets/status,status
+sapele,Sapele,gas,,ps/sapele/gas,power_data
+trans-amadi,Trans Amadi,thermal,,transamadi/tv,power_data
+gbarain-ts,Gbarain TS,thermal,,gbar aints/pv,power_data
+gbarain-ts,Gbarain TS,thermal,,gbar aints/status,status
+zungeru,Zungeru,hydro,Niger,ps/zungeru/hydro/niger/pd,power_data
+zungeru,Zungeru,hydro,Niger,ps/zungeru/hydro/niger/status,status
+taopex,Taopex,thermal,,taopex/tv,power_data
+olorunsogo-1,Olorunsogo 1,gas,Ogun,ps/olorunsogo_1/gas/ogun/pd,power_data
+olorunsogo-3,Olorunsogo 3,gas,Ogun,ps/olorunsogo_3/gas/ogun/pd,power_data
+olorunsogo-5,Olorunsogo 5,gas,Ogun,ps/olorunsogo_5/gas/ogun/pd,power_data
+olorunsogo-7,Olorunsogo 7,gas,Ogun,ps/olorunsogo_7/gas/ogun/pd,power_data
+omotosho-1,Omotosho 1,gas,Ondo,ps/omotosho_1/gas/ondo/pd,power_data
+omotosho-3,Omotosho 3,gas,Ondo,ps/omotosho_3/gas/ondo/pd,power_data
+omotosho-5,Omotosho 5,gas,Ondo,ps/omotosho_5/gas/ondo/pd,power_data
+omotosho-7,Omotosho 7,gas,Ondo,ps/omotosho_7/gas/ondo/pd,power_data
+kashimbila,Kashimbila,hydro,Taraba,ps/kashimbila/hydro/taraba/pd,power_data
+kashimbila,Kashimbila,hydro,Taraba,ps/kashimbila/hydro/taraba/status,status
