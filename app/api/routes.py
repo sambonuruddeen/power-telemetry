@@ -48,6 +48,7 @@ async def list_stations(request: Request, response: Response, classification: st
     catalog = [{
         "id": station.code,
         "name": station.name,
+        "classification": station.classification,
         "type": station_type(station.technology),
         "zone": station.location,
         "units": units_by_station.get(station.id, []),
@@ -159,7 +160,13 @@ async def fleet_latest(response: Response, _=Depends(require_scope("read")), db:
             record.get("received_at") if record else None,
             record.get("measurements") if record else None,
         ))
-    return {"server_time": server_time, "readings": readings}
+    return {
+        "server_time": server_time,
+        "station_classifications": {
+            station.code: station.classification for station in stations
+        },
+        "readings": readings,
+    }
 
 
 @router.get("/readings/history")
@@ -194,6 +201,7 @@ async def fleet_history(
 
     return {
         "station_id": station.code,
+        "classification": station.classification,
         "from": start.isoformat(),
         "to": end.isoformat(),
         "resolution_min": resolution,
