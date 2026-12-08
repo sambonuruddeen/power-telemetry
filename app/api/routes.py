@@ -1,7 +1,7 @@
 import hashlib, json, uuid, secrets
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import select, desc, func
+from sqlalchemy import select, desc, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_session
 from app.models.entities import Station, TopicMapping, Equipment, TelemetryReading, DeviceStatus, UnknownTopic
@@ -32,16 +32,21 @@ async def list_stations(request: Request, response: Response, classification: st
     if search: q = q.where(Station.name.ilike(f"%{search}%"))
     stations = (await db.scalars(q.order_by(Station.name))).all()
     station_ids = [station.id for station in stations]
+    bilateral_station_ids = [station.id for station in stations if station.classification == "bilateral_consumer"]
     equipment_rows = []
     if station_ids:
+        equipment_filter = Equipment.equipment_type == "generator"
+        if bilateral_station_ids:
+            equipment_filter = or_(equipment_filter, Equipment.station_id.in_(bilateral_station_ids))
         equipment_rows = (await db.scalars(select(Equipment).where(
-            Equipment.station_id.in_(station_ids), Equipment.equipment_type == "generator", Equipment.active.is_(True)
+            Equipment.station_id.in_(station_ids), Equipment.active.is_(True), equipment_filter
         ).order_by(Equipment.station_id, Equipment.external_id))).all()
     units_by_station: dict[uuid.UUID, list[dict]] = {}
     for equipment in equipment_rows:
         units_by_station.setdefault(equipment.station_id, []).append({
             "id": equipment.external_id,
             "name": equipment.name or equipment.external_id,
+            "equipment_type": equipment.equipment_type,
             "capacity_mw": equipment.capacity_mw,
             "nominal_kv": equipment.nominal_kv,
         })
@@ -114,8 +119,12 @@ async def fleet_latest(response: Response, _=Depends(require_scope("read")), db:
     response.headers["Cache-Control"] = "no-store"
     stations = (await db.scalars(select(Station).where(Station.active.is_(True)))).all()
     station_by_id = {station.id: station for station in stations}
+    bilateral_station_ids = [station.id for station in stations if station.classification == "bilateral_consumer"]
+    equipment_filter = Equipment.equipment_type == "generator"
+    if bilateral_station_ids:
+        equipment_filter = or_(equipment_filter, Equipment.station_id.in_(bilateral_station_ids))
     units = (await db.scalars(select(Equipment).where(
-        Equipment.station_id.in_(list(station_by_id)), Equipment.equipment_type == "generator", Equipment.active.is_(True)
+        Equipment.station_id.in_(list(station_by_id)), Equipment.active.is_(True), equipment_filter
     ).order_by(Equipment.station_id, Equipment.external_id))).all() if station_by_id else []
 
     latest_by_equipment: dict[str, dict] = {}
@@ -189,8 +198,11 @@ async def fleet_history(
     station = await db.scalar(select(Station).where(Station.code == station_id, Station.active.is_(True)))
     if not station:
         raise HTTPException(404, "Station not found")
+    equipment_filters = [Equipment.station_id == station.id, Equipment.active.is_(True)]
+    if station.classification != "bilateral_consumer":
+        equipment_filters.append(Equipment.equipment_type == "generator")
     units = (await db.scalars(select(Equipment).where(
-        Equipment.station_id == station.id, Equipment.equipment_type == "generator", Equipment.active.is_(True)
+        *equipment_filters
     ).order_by(Equipment.external_id))).all()
     unit_ids = [unit.id for unit in units]
     rows = (await db.scalars(select(TelemetryReading).where(
