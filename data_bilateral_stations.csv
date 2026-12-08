@@ -1,27 +1,27 @@
 code,name,classification,technology,location,topic
-phoenix-steel-ikorodu,Phoenix Steel Ikorodu,bilateral_genco,industrial,Ikorodu,ndphc/pheonix/ogun/pd
-pulkit-alloy-steel-ikorodu,Pulkit Alloy & Steel Ikorodu,bilateral_genco,industrial,Ikorodu,ndphc/pulkit/lagos/pd
-sunflag-iron-steel-ikorodu,Sunflag Iron & Steel Ikorodu,bilateral_genco,industrial,Ikorodu,ndphc/sunflag/lagos/pd
-first-maximum-point-akure,First Maximum Point Industries Akure,bilateral_genco,industrial,Akure,fipl/fmpia/pd
-oau-ile-ife,Obafemi Awolowo University Ile-Ife,bilateral_genco,industrial,Ile-Ife,fipl/oaui/pd
-zeberced,Zeberced,bilateral_genco,industrial,,mesl/zeberced/pd
-niamey,Niamey,bilateral_genco,industrial,Niamey,mesl/niamey/pd
-inner-galaxy-1,Inner Galaxy 1,bilateral_genco,industrial,,mesl/inner-galaxy1/pd
-inner-galaxy-2,Inner Galaxy 2,bilateral_genco,industrial,,
-prism,Prism,bilateral_genco,industrial,,
-atvl,ATVL,bilateral_genco,industrial,,mesl/ATVL/pd
-gazaoua,Gazaoua,bilateral_genco,industrial,,mesl/gazaoua/pd
-kam,KAM,bilateral_genco,industrial,,
-quantum,Quantum,bilateral_genco,industrial,Lagos,mesl/quantum/lagos/pd
-kam-steel-sagamu,Kam Steel Sagamu,bilateral_genco,industrial,Sagamu,taopex/kamSteel/sagamu/pd
-kam-steel-integrated-ilorin,Kam Steel Integrated Ilorin,bilateral_genco,industrial,Ilorin,
-er-kang,Er-Kang Ltd,bilateral_genco,industrial,,
-ikeja-west-sakete-line-1,Ikeja West- Sakete 330kV line 1,bilateral_genco,transmission_line,,bilateral/ikejaWest-sakate/lagos/pd
-hydropolis,Hydropolis,bilateral_genco,industrial,,mesl/hydropolis/pd
-yongxing-pel,Yongxing (PEL),bilateral_genco,industrial,,
-atlantic-metal-industries,Atlantic Metal Industries Ltd,bilateral_genco,industrial,,
-aenl,AENL,bilateral_genco,industrial,,mesl/AENL/pd
-weewood,Weewood,bilateral_genco,industrial,Ondo,bilateral/ndphc/weewood/ondo/pd
-glml,GLML,bilateral_genco,industrial,Nasarawa,mesl/ganfeng/nasarawa/pd
-woji,WOJI,bilateral_genco,industrial,Port Harcourt,
-refinery-line-2,Refinery line 2,bilateral_genco,industrial,,
+phoenix-steel-ikorodu,Phoenix Steel Ikorodu,bilateral_consumer,industrial,Ikorodu,ndphc/pheonix/ogun/pd
+pulkit-alloy-steel-ikorodu,Pulkit Alloy & Steel Ikorodu,bilateral_consumer,industrial,Ikorodu,ndphc/pulkit/lagos/pd
+sunflag-iron-steel-ikorodu,Sunflag Iron & Steel Ikorodu,bilateral_consumer,industrial,Ikorodu,ndphc/sunflag/lagos/pd
+first-maximum-point-akure,First Maximum Point Industries Akure,bilateral_consumer,industrial,Akure,fipl/fmpia/pd
+oau-ile-ife,Obafemi Awolowo University Ile-Ife,bilateral_consumer,industrial,Ile-Ife,fipl/oaui/pd
+zeberced,Zeberced,bilateral_consumer,industrial,,mesl/zeberced/pd
+niamey,Niamey,bilateral_consumer,industrial,Niamey,mesl/niamey/pd
+inner-galaxy-1,Inner Galaxy 1,bilateral_consumer,industrial,,mesl/inner-galaxy1/pd
+inner-galaxy-2,Inner Galaxy 2,bilateral_consumer,industrial,,
+prism,Prism,bilateral_consumer,industrial,,
+atvl,ATVL,bilateral_consumer,industrial,,mesl/ATVL/pd
+gazaoua,Gazaoua,bilateral_consumer,industrial,,mesl/gazaoua/pd
+kam,KAM,bilateral_consumer,industrial,,
+quantum,Quantum,bilateral_consumer,industrial,Lagos,mesl/quantum/lagos/pd
+kam-steel-sagamu,Kam Steel Sagamu,bilateral_consumer,industrial,Sagamu,taopex/kamSteel/sagamu/pd
+kam-steel-integrated-ilorin,Kam Steel Integrated Ilorin,bilateral_consumer,industrial,Ilorin,
+er-kang,Er-Kang Ltd,bilateral_consumer,industrial,,
+ikeja-west-sakete-line-1,Ikeja West- Sakete 330kV line 1,bilateral_consumer,transmission_line,,bilateral/ikejaWest-sakate/lagos/pd
+hydropolis,Hydropolis,bilateral_consumer,industrial,,mesl/hydropolis/pd
+yongxing-pel,Yongxing (PEL),bilateral_consumer,industrial,,
+atlantic-metal-industries,Atlantic Metal Industries Ltd,bilateral_consumer,industrial,,
+aenl,AENL,bilateral_consumer,industrial,,mesl/AENL/pd
+weewood,Weewood,bilateral_consumer,industrial,Ondo,bilateral/ndphc/weewood/ondo/pd
+glml,GLML,bilateral_consumer,industrial,Nasarawa,mesl/ganfeng/nasarawa/pd
+woji,WOJI,bilateral_consumer,industrial,Port Harcourt,
+refinery-line-2,Refinery line 2,bilateral_consumer,industrial,,

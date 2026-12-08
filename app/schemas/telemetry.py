@@ -6,7 +6,7 @@ from typing import Any
 class StationCreate(BaseModel):
     code: str = Field(pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$")
     name: str
-    classification: str = Field(pattern="^(genco|bilateral_genco)$")
+    classification: str = Field(pattern="^(genco|bilateral_consumer)$")
     technology: str | None = None
     location: str | None = None
     installed_capacity_mw: float | None = None

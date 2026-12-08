@@ -22,7 +22,7 @@ async def seed_file(db, path, classification):
 async def main():
     root = Path(__file__).resolve().parents[1]
     async with SessionLocal() as db:
-        await seed_file(db, root / "data_bilateral_stations.csv", "bilateral_genco")
+        await seed_file(db, root / "data_bilateral_stations.csv", "bilateral_consumer")
         await seed_file(db, root / "data_gencos_topics.csv", "genco")
         await db.commit()
     print("Registry seed complete. Review mappings and confirm them with the telemetry publisher before production.")
