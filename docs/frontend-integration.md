@@ -83,7 +83,7 @@ Server sends:
 Subscribe:
 
 ```json
-{"action":"subscribe","filters":{"station_id":"kashimbila","classification":"genco"}}
+{"action":"subscribe","filters":{"station_id":"pulkit-alloy-steel-ikorodu","classification":"bilateral_consumer"}}
 ```
 
 Unsubscribe from all filters:
