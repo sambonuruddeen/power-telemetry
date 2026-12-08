@@ -7,6 +7,20 @@ def test_direct_station_payload():
     assert rows[0]["measurements"]["active_power_mw"] == 37.9
     assert rows[0]["measurements"]["voltage_kv"] == 127.84
 
+def test_gazaoua_direct_station_payload_uses_kv_without_scaling():
+    rows = normalize_message(
+        "mesl/gazaoua/pd",
+        {"name": "Gazaoua", "t": "18:38:25", "mw": "37.90", "v": "127.84"},
+    )
+
+    assert len(rows) == 1
+    assert rows[0]["measurement_type"] == "direct"
+    assert rows[0]["equipment_external_id"] is None
+    reading = canonical_reading("gazaoua", "main", rows[0]["received_at"], rows[0]["measurements"])
+    assert reading["unit_id"] == "main"
+    assert reading["mw"] == 37.9
+    assert reading["kv"] == 127.84
+
 def test_units_lines_transformers_and_nan():
     payload = {"id":"x", "t":"18:00:00", "units":[{"id":"gt1", "pd":{"mw":"1.5", "pf":"nan"}}]}
     rows = normalize_message("ps/x/pd", payload)
@@ -18,6 +32,16 @@ def test_transformer_and_out_of_range_flag():
     rows = normalize_message("x/pd", payload)
     assert rows[0]["equipment_type"] == "transformer"
     assert "power_factor_out_of_expected_range" in rows[0]["quality_flags"]
+
+def test_line_payload_is_normalized():
+    rows = normalize_message(
+        "glml/ogun/pd",
+        {"id": "glml", "lines": [{"id": "line1", "pd": {"mw": "2.5", "V": "33"}}]},
+    )
+
+    assert rows[0]["equipment_type"] == "line"
+    assert rows[0]["equipment_external_id"] == "line1"
+    assert rows[0]["measurements"] == {"active_power_mw": 2.5, "voltage_kv": 33.0}
 
 def test_bilateral_transformer_harmonics_reach_canonical_reading():
     payload = {
