@@ -9,6 +9,11 @@ READING_FIELDS = {
     "mvar": ("reactive_power_mvar", "mvar"),
     "pf": ("power_factor", "pf"),
     "hz": ("frequency_hz", "hz", "f"),
+    "tdd": ("total_demand_distortion", "tdd"),
+    "thdv": ("voltage_thd", "thdv"),
+    "thdia": ("current_thd_a", "thdia"),
+    "thdib": ("current_thd_b", "thdib"),
+    "thdic": ("current_thd_c", "thdic"),
 }
 
 
@@ -56,7 +61,7 @@ def canonical_reading(
 def aligned_history_series(units, rows, start: datetime, end: datetime, resolution: int, station_id: str):
     step = timedelta(minutes=resolution)
     bucket_count = int((end - start) // step) + 1
-    fields = ("mw", "kv", "mvar", "pf", "hz")
+    fields = tuple(READING_FIELDS)
     values_by_unit = {
         unit.id: {field: [None] * bucket_count for field in fields} for unit in units
     }
@@ -66,4 +71,8 @@ def aligned_history_series(units, rows, start: datetime, end: datetime, resoluti
         canonical = canonical_reading(station_id, row.equipment_external_id, row.received_at, row.measurements)
         for field in fields:
             target[field][bucket] = canonical[field]
-    return [{"unit_id": unit.external_id, "series": values_by_unit[unit.id]} for unit in units]
+    return [{
+        "unit_id": unit.external_id,
+        "equipment_type": unit.equipment_type,
+        "series": values_by_unit[unit.id],
+    } for unit in units]
