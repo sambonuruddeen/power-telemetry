@@ -28,10 +28,13 @@ async def persist(record: dict):
                 station_public_id = station.code
                 station_info = {"station_code": station.code, "station_name": station.name, "classification": station.classification, "location": station.location}
         equipment_id = None
-        if station_id and record.get("equipment_external_id"):
-            equipment = await db.scalar(select(Equipment).where(Equipment.station_id == station_id, Equipment.external_id == record["equipment_external_id"]))
+        equipment_external_id = record.get("equipment_external_id")
+        if record.get("measurement_type") == "direct" and equipment_external_id is None:
+            equipment_external_id = "main"
+        if station_id and equipment_external_id:
+            equipment = await db.scalar(select(Equipment).where(Equipment.station_id == station_id, Equipment.external_id == equipment_external_id))
             if not equipment:
-                equipment = Equipment(station_id=station_id, external_id=record["equipment_external_id"], equipment_type=record["equipment_type"])
+                equipment = Equipment(station_id=station_id, external_id=equipment_external_id, equipment_type=record["equipment_type"])
                 db.add(equipment); await db.flush()
             equipment_id = equipment.id
         if not mapping:
@@ -42,7 +45,7 @@ async def persist(record: dict):
                 db.add(UnknownTopic(topic=record["topic"], first_seen_at=received, last_seen_at=received, last_payload=record["raw_payload"], message_count=1))
         existing = await db.scalar(select(TelemetryReading.id).where(TelemetryReading.ingest_event_id == record["ingest_event_id"]))
         if not existing:
-            row = TelemetryReading(ingest_event_id=record["ingest_event_id"], station_id=station_id, equipment_id=equipment_id, topic=record["topic"], source_id=record.get("source_id"), equipment_external_id=record.get("equipment_external_id"), equipment_type=record["equipment_type"], measurement_type=record["measurement_type"], measurements=record["measurements"], source_time=record.get("source_time"), received_at=received, quality_flags=record.get("quality_flags", []), raw_payload=record["raw_payload"])
+            row = TelemetryReading(ingest_event_id=record["ingest_event_id"], station_id=station_id, equipment_id=equipment_id, topic=record["topic"], source_id=record.get("source_id"), equipment_external_id=equipment_external_id, equipment_type=record["equipment_type"], measurement_type=record["measurement_type"], measurements=record["measurements"], source_time=record.get("source_time"), received_at=received, quality_flags=record.get("quality_flags", []), raw_payload=record["raw_payload"])
             db.add(row)
         came_online = False
         if station_id:
@@ -57,14 +60,15 @@ async def persist(record: dict):
         record["station_id"] = str(station_id) if station_id else None
         record["station_public_id"] = station_public_id
         record["equipment_id"] = str(equipment_id) if equipment_id else None
+        record["equipment_external_id"] = equipment_external_id
         record["station"] = station_info
     if station_id and came_online:
         await redis.publish("telemetry:events", json.dumps({"event": "device.online", "data": {"station_id": station_public_id, "station": station_info, "received_at": record["received_at"]}}))
     if station_id:
-        await redis.hset(f"telemetry:latest:station:{station_id}", (record.get("equipment_type", "equipment") + ":" + record.get("equipment_external_id")) if record.get("equipment_external_id") else "station", json.dumps(record))
+        await redis.hset(f"telemetry:latest:station:{station_id}", (record.get("equipment_type", "equipment") + ":" + equipment_external_id) if equipment_external_id else "station", json.dumps(record))
         await redis.expire(f"telemetry:latest:station:{station_id}", 86400)
         if equipment_id: await redis.set(f"telemetry:latest:equipment:{equipment_id}", json.dumps(record), ex=86400)
-    reading = canonical_reading(station_public_id, record.get("equipment_external_id"), record["received_at"], record.get("measurements"))
+    reading = canonical_reading(station_public_id, equipment_external_id, record["received_at"], record.get("measurements"))
     await redis.publish("telemetry:events", json.dumps({
         "event": "telemetry.updated",
         "data": reading,

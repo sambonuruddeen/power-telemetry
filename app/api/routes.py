@@ -1,4 +1,5 @@
 import hashlib, json, uuid, secrets
+import logging
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select, desc, func, or_
@@ -12,6 +13,7 @@ from app.core.config import settings
 from app.services.readings import aligned_history_series, canonical_reading
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 @router.get("/health")
 async def health():
@@ -24,6 +26,26 @@ async def organizations(_=Depends(require_scope("read")), db: AsyncSession=Depen
     rows = (await db.execute(select(Station.classification, func.count(Station.id)).group_by(Station.classification))).all()
     return [{"classification": r[0], "station_count": r[1]} for r in rows]
 
+def _active_equipment_filter(bilateral_station_ids: list[uuid.UUID]):
+    equipment_filter = Equipment.equipment_type.in_(("generator", "station"))
+    if bilateral_station_ids:
+        equipment_filter = or_(equipment_filter, Equipment.station_id.in_(bilateral_station_ids))
+    return equipment_filter
+
+
+async def _resolve_station(station_id: str, db: AsyncSession) -> Station:
+    station = None
+    try:
+        sid = uuid.UUID(station_id)
+    except ValueError:
+        station = await db.scalar(select(Station).where(Station.code == station_id))
+    else:
+        station = await db.get(Station, sid)
+    if not station:
+        raise HTTPException(404, "Station not found")
+    return station
+
+
 @router.get("/stations")
 async def list_stations(request: Request, response: Response, classification: str | None = None, location: str | None = None, search: str | None = None, _=Depends(require_scope("read")), db: AsyncSession=Depends(get_session)):
     q = select(Station).where(Station.active.is_(True))
@@ -35,11 +57,10 @@ async def list_stations(request: Request, response: Response, classification: st
     bilateral_station_ids = [station.id for station in stations if station.classification == "bilateral_consumer"]
     equipment_rows = []
     if station_ids:
-        equipment_filter = Equipment.equipment_type == "generator"
-        if bilateral_station_ids:
-            equipment_filter = or_(equipment_filter, Equipment.station_id.in_(bilateral_station_ids))
         equipment_rows = (await db.scalars(select(Equipment).where(
-            Equipment.station_id.in_(station_ids), Equipment.active.is_(True), equipment_filter
+            Equipment.station_id.in_(station_ids),
+            Equipment.active.is_(True),
+            _active_equipment_filter(bilateral_station_ids),
         ).order_by(Equipment.station_id, Equipment.external_id))).all()
     units_by_station: dict[uuid.UUID, list[dict]] = {}
     for equipment in equipment_rows:
@@ -91,23 +112,18 @@ async def create_topic(data: TopicCreate, _=Depends(require_scope("admin")), db:
 
 @router.get("/stations/{station_id}")
 async def station_detail(station_id: str, _=Depends(require_scope("read")), db: AsyncSession=Depends(get_session)):
-    try: sid = uuid.UUID(station_id)
-    except ValueError: raise HTTPException(422, "Invalid station id")
-    station = await db.get(Station, sid)
-    if not station: raise HTTPException(404, "Station not found")
-    topics = (await db.scalars(select(TopicMapping).where(TopicMapping.station_id == sid))).all()
+    station = await _resolve_station(station_id, db)
+    topics = (await db.scalars(select(TopicMapping).where(TopicMapping.station_id == station.id))).all()
     return {"station": StationOut.model_validate(station), "topics": [{"topic": t.topic, "message_type": t.message_type, "active": t.active} for t in topics]}
 
 @router.get("/stations/{station_id}/latest")
 async def station_latest(station_id: str, _=Depends(require_scope("read")), db: AsyncSession=Depends(get_session)):
-    try: sid = uuid.UUID(station_id)
-    except ValueError: raise HTTPException(422, "Invalid station id")
-    if not await db.get(Station, sid): raise HTTPException(404, "Station not found")
-    latest_items = await redis.hgetall(f"telemetry:latest:station:{sid}")
+    station = await _resolve_station(station_id, db)
+    latest_items = await redis.hgetall(f"telemetry:latest:station:{station.id}")
     if latest_items:
-        return {"station_id": station_id, "equipment": [json.loads(v) for v in latest_items.values()]}
-    row = await db.scalar(select(TelemetryReading).where(TelemetryReading.station_id == sid).order_by(desc(TelemetryReading.received_at)).limit(1))
-    if not row: return {"station_id": station_id, "status": "no_data"}
+        return {"station_id": station.code, "equipment": [json.loads(v) for v in latest_items.values()]}
+    row = await db.scalar(select(TelemetryReading).where(TelemetryReading.station_id == station.id).order_by(desc(TelemetryReading.received_at)).limit(1))
+    if not row: return {"station_id": station.code, "status": "no_data"}
     return reading_dict(row)
 
 def reading_dict(row):
@@ -120,43 +136,44 @@ async def fleet_latest(response: Response, _=Depends(require_scope("read")), db:
     stations = (await db.scalars(select(Station).where(Station.active.is_(True)))).all()
     station_by_id = {station.id: station for station in stations}
     bilateral_station_ids = [station.id for station in stations if station.classification == "bilateral_consumer"]
-    equipment_filter = Equipment.equipment_type == "generator"
-    if bilateral_station_ids:
-        equipment_filter = or_(equipment_filter, Equipment.station_id.in_(bilateral_station_ids))
     units = (await db.scalars(select(Equipment).where(
-        Equipment.station_id.in_(list(station_by_id)), Equipment.active.is_(True), equipment_filter
+        Equipment.station_id.in_(list(station_by_id)),
+        Equipment.active.is_(True),
+        _active_equipment_filter(bilateral_station_ids),
     ).order_by(Equipment.station_id, Equipment.external_id))).all() if station_by_id else []
 
     latest_by_equipment: dict[str, dict] = {}
-    for station in stations:
+    if stations:
         try:
-            cached = await redis.hgetall(f"telemetry:latest:station:{station.id}")
-            for value in cached.values():
-                record = json.loads(value)
-                if record.get("equipment_id"):
-                    latest_by_equipment[record["equipment_id"]] = record
+            async with redis.pipeline(transaction=False) as pipe:
+                for station in stations:
+                    pipe.hgetall(f"telemetry:latest:station:{station.id}")
+                cached_batches = await pipe.execute()
+            for cached in cached_batches:
+                for value in (cached or {}).values():
+                    record = json.loads(value)
+                    if record.get("equipment_id"):
+                        latest_by_equipment[record["equipment_id"]] = record
         except Exception:
-            continue
+            log.warning("Could not read fleet latest telemetry from Redis; using PostgreSQL for cache misses", exc_info=True)
 
-    if units:
+    missing_unit_ids = [unit.id for unit in units if str(unit.id) not in latest_by_equipment]
+    if missing_unit_ids:
         ranked = select(
             TelemetryReading.id.label("reading_id"),
             func.row_number().over(
                 partition_by=TelemetryReading.equipment_id,
                 order_by=desc(TelemetryReading.received_at),
             ).label("position"),
-        ).where(TelemetryReading.equipment_id.in_([unit.id for unit in units])).subquery()
+        ).where(TelemetryReading.equipment_id.in_(missing_unit_ids)).subquery()
         rows = (await db.scalars(
             select(TelemetryReading).join(ranked, TelemetryReading.id == ranked.c.reading_id).where(ranked.c.position == 1)
         )).all()
         for row in rows:
-            key = str(row.equipment_id)
-            cached = latest_by_equipment.get(key)
-            if not cached or row.received_at > datetime.fromisoformat(cached["received_at"].replace("Z", "+00:00")):
-                latest_by_equipment[key] = {
-                    "received_at": row.received_at.isoformat(),
-                    "measurements": row.measurements,
-                }
+            latest_by_equipment[str(row.equipment_id)] = {
+                "received_at": row.received_at.isoformat(),
+                "measurements": row.measurements,
+            }
 
     server_time = datetime.now(timezone.utc).isoformat()
     readings = []
@@ -200,7 +217,7 @@ async def fleet_history(
         raise HTTPException(404, "Station not found")
     equipment_filters = [Equipment.station_id == station.id, Equipment.active.is_(True)]
     if station.classification != "bilateral_consumer":
-        equipment_filters.append(Equipment.equipment_type == "generator")
+        equipment_filters.append(Equipment.equipment_type.in_(("generator", "station")))
     units = (await db.scalars(select(Equipment).where(
         *equipment_filters
     ).order_by(Equipment.external_id))).all()
@@ -222,25 +239,23 @@ async def fleet_history(
 
 @router.get("/stations/{station_id}/history")
 async def station_history(station_id: str, start: datetime = Query(alias="from"), end: datetime = Query(alias="to"), interval: str = "raw", limit: int = settings.history_default_limit, offset: int = 0, _=Depends(require_scope("history")), db: AsyncSession=Depends(get_session)):
-    try: sid = uuid.UUID(station_id)
-    except ValueError: raise HTTPException(422, "Invalid station id")
+    station = await _resolve_station(station_id, db)
     if end <= start: raise HTTPException(422, "to must be later than from")
     if end - start > timedelta(days=31): raise HTTPException(422, "Maximum history range is 31 days per request")
     if interval not in {"raw", "1m", "5m", "1h"}: raise HTTPException(422, "interval must be raw, 1m, 5m or 1h; aggregates are not enabled yet")
     if interval != "raw": raise HTTPException(501, "Aggregate views are planned; raw telemetry is currently available")
     limit = min(max(limit, 1), settings.history_max_limit)
-    q = select(TelemetryReading).where(TelemetryReading.station_id == sid, TelemetryReading.received_at >= start, TelemetryReading.received_at <= end).order_by(TelemetryReading.received_at).limit(limit).offset(offset)
+    q = select(TelemetryReading).where(TelemetryReading.station_id == station.id, TelemetryReading.received_at >= start, TelemetryReading.received_at <= end).order_by(TelemetryReading.received_at).limit(limit).offset(offset)
     rows = (await db.scalars(q)).all()
     return {"data": [reading_dict(x) for x in rows], "pagination": {"limit": limit, "offset": offset, "returned": len(rows)}}
 
 @router.get("/stations/{station_id}/status")
 async def station_status(station_id: str, _=Depends(require_scope("read")), db: AsyncSession=Depends(get_session)):
-    try: sid = uuid.UUID(station_id)
-    except ValueError: raise HTTPException(422, "Invalid station id")
-    row = await db.get(DeviceStatus, sid)
-    if not row: return {"station_id": station_id, "status": "unknown", "last_seen_at": None}
+    station = await _resolve_station(station_id, db)
+    row = await db.get(DeviceStatus, station.id)
+    if not row: return {"station_id": station.code, "status": "unknown", "last_seen_at": None}
     age = (datetime.now(timezone.utc) - row.last_seen_at).total_seconds()
-    return {"station_id": station_id, "status": "online" if age <= settings.online_threshold_seconds else "offline", "last_seen_at": row.last_seen_at, "seconds_since_last_seen": round(age, 1), "last_topic": row.last_topic}
+    return {"station_id": station.code, "status": "online" if age <= settings.online_threshold_seconds else "offline", "last_seen_at": row.last_seen_at, "seconds_since_last_seen": round(age, 1), "last_topic": row.last_topic}
 
 @router.get("/telemetry/summary")
 async def summary(_=Depends(require_scope("read")), db: AsyncSession=Depends(get_session)):

@@ -30,18 +30,26 @@ sapele-ts,Sapele TS,thermal,,sapelets/pv,power_data
 sapele-ts,Sapele TS,thermal,,sapelets/status,status
 sapele,Sapele,gas,,ps/sapele/gas,power_data
 trans-amadi,Trans Amadi,thermal,,transamadi/tv,power_data
-gbarain-ts,Gbarain TS,thermal,,gbar aints/pv,power_data
-gbarain-ts,Gbarain TS,thermal,,gbar aints/status,status
+gbarain-ts,Gbarain TS,thermal,,gbaraints/pv,power_data
+gbarain-ts,Gbarain TS,thermal,,gbaraints/status,status
 zungeru,Zungeru,hydro,Niger,ps/zungeru/hydro/niger/pd,power_data
 zungeru,Zungeru,hydro,Niger,ps/zungeru/hydro/niger/status,status
 taopex,Taopex,thermal,,taopex/tv,power_data
 olorunsogo-1,Olorunsogo 1,gas,Ogun,ps/olorunsogo_1/gas/ogun/pd,power_data
+olorunsogo-1,Olorunsogo 1,gas,Ogun,ps/olorunsogo_1/gas/ogun/status,status
 olorunsogo-3,Olorunsogo 3,gas,Ogun,ps/olorunsogo_3/gas/ogun/pd,power_data
+olorunsogo-3,Olorunsogo 3,gas,Ogun,ps/olorunsogo_3/gas/ogun/status,status
 olorunsogo-5,Olorunsogo 5,gas,Ogun,ps/olorunsogo_5/gas/ogun/pd,power_data
+olorunsogo-5,Olorunsogo 5,gas,Ogun,ps/olorunsogo_5/gas/ogun/status,status
 olorunsogo-7,Olorunsogo 7,gas,Ogun,ps/olorunsogo_7/gas/ogun/pd,power_data
+olorunsogo-7,Olorunsogo 7,gas,Ogun,ps/olorunsogo_7/gas/ogun/status,status
 omotosho-1,Omotosho 1,gas,Ondo,ps/omotosho_1/gas/ondo/pd,power_data
+omotosho-1,Omotosho 1,gas,Ondo,ps/omotosho_1/gas/ondo/status,status
 omotosho-3,Omotosho 3,gas,Ondo,ps/omotosho_3/gas/ondo/pd,power_data
+omotosho-3,Omotosho 3,gas,Ondo,ps/omotosho_3/gas/ondo/status,status
 omotosho-5,Omotosho 5,gas,Ondo,ps/omotosho_5/gas/ondo/pd,power_data
+omotosho-5,Omotosho 5,gas,Ondo,ps/omotosho_5/gas/ondo/status,status
 omotosho-7,Omotosho 7,gas,Ondo,ps/omotosho_7/gas/ondo/pd,power_data
+omotosho-7,Omotosho 7,gas,Ondo,ps/omotosho_7/gas/ondo/status,status
 kashimbila,Kashimbila,hydro,Taraba,ps/kashimbila/hydro/taraba/pd,power_data
 kashimbila,Kashimbila,hydro,Taraba,ps/kashimbila/hydro/taraba/status,status
