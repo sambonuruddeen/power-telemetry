@@ -10,7 +10,7 @@ The service is designed to support an independently developed web dashboard and 
 
 The platform covers:
 - Generation Companies (GenCos).
-- Bilateral Generation Companies (Bilateral GenCos).
+- Bilateral Consumers.
 - Power stations and their associated generating units and electrical equipment.
 - Station-level and equipment-level telemetry.
 - Real-time monitoring and historical data retrieval.
@@ -111,9 +111,9 @@ Important requirements:
 - Do not assume station IDs, organization IDs, or equipment IDs always occur at fixed topic positions.
 - Use configurable topic mappings and registry records.
 - Station identity and classification must come from configured metadata, not guesses based on topic names or payload structure.
-- Support both GenCo and Bilateral GenCo classifications.
+- Support both GenCo and Bilateral Consumer classifications.
 
-The classification of stations is metadata-driven. The configured station registry determines whether a station is a GenCo or Bilateral GenCo.
+The classification of stations is metadata-driven. The configured station registry determines whether a station is a GenCo or Bilateral Consumer.
 
 Do not hardcode classification rules into the ingestion logic.
 

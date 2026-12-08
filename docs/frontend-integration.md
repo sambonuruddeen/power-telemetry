@@ -27,7 +27,7 @@ Measurements use fixed units: MW, kV, MVAr, PF and Hz. PF is signed; values outs
 
 `GET /stations`
 
-Returns `{ "server_time": "...", "stations": [...] }`. Each station has `id`, `name`, `classification`, `type`, `zone` and `units`. `classification` is `genco` or `bilateral_genco`, from registry metadata. The public station `id` is its stable lowercase registry code. `type` is `gas`, `hydro`, `steam` or `other`. The response is ETag-cacheable.
+Returns `{ "server_time": "...", "stations": [...] }`. Each station has `id`, `name`, `classification`, `type`, `zone` and `units`. `classification` is `genco` or `bilateral_consumer`, from registry metadata. The public station `id` is its stable lowercase registry code. `type` is `gas`, `hydro`, `steam` or `other`. The response is ETag-cacheable.
 
 Each unit has `id`, `name`, `capacity_mw` and `nominal_kv`. The current source CSVs do not contain a complete unit inventory, capacity or nominal-voltage values. Unit records are active generator equipment rows; unit metadata is nullable until configured. The registry must be populated with all installed units and their per-unit metadata to list units that have never reported and provide gauge capacities. Do not copy station totals onto each unit.
 
@@ -35,14 +35,14 @@ Each unit has `id`, `name`, `capacity_mw` and `nominal_kv`. The current source C
 
 `GET /readings/latest`
 
-The response includes `station_classifications`, a map from public station ID to `genco` or `bilateral_genco`, alongside the canonical `readings` array. Use this map to classify a reading by its `station_id`; classification is intentionally not added to the canonical reading object.
+The response includes `station_classifications`, a map from public station ID to `genco` or `bilateral_consumer`, alongside the canonical `readings` array. Use this map to classify a reading by its `station_id`; classification is intentionally not added to the canonical reading object.
 
 
 ## 4. Time-aligned history
 
 `GET /readings/history?station_id=kashimbila&from=2026-12-06T14:06:00%2B01:00&to=2026-12-07T14:05:00%2B01:00&resolution=1`
 
-`resolution` is in minutes and accepts `1`, `5`, `15`, `30` or `60`. Both timestamps must include an explicit offset. The maximum range is 31 days per request. The response includes `classification` (`genco` or `bilateral_genco`), one same-length series array per metric and unit, plus `station_id`, `from`, `to` and `resolution_min`.
+`resolution` is in minutes and accepts `1`, `5`, `15`, `30` or `60`. Both timestamps must include an explicit offset. The maximum range is 31 days per request. The response includes `classification` (`genco` or `bilateral_consumer`), one same-length series array per metric and unit, plus `station_id`, `from`, `to` and `resolution_min`.
 
 Buckets are anchored at the requested `from`; each bucket uses its latest reading, and missing buckets remain `null` (there is no carry-forward). There is no separate timestamps array: index `i` corresponds to `from + i * resolution_min`, with a possibly partial final bucket.
 

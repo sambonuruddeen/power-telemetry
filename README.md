@@ -45,7 +45,7 @@ Do not expose PostgreSQL, Redis or MQTT publicly. Only expose the HTTPS reverse 
 
 ## Data handling
 
-- Station classification is metadata: `genco` or `bilateral_genco`. It is not inferred from a topic or payload.
+- Station classification is metadata: `genco` or `bilateral_consumer`. It is not inferred from a topic or payload.
 - Equipment types are normalized to `generator`, `line`, `transformer` or `station`.
 - Payload arrays `units`, `lines`, and `transformers` are supported. Measurement objects `pd`, `td`, `gd`, and `d` are supported. Direct station-level measurements are also supported.
 - Common keys normalize to `active_power_mw`, `current_a`, `voltage_kv`, `reactive_power_mvar`, `power_factor`, `frequency_hz`, and harmonic metrics.
