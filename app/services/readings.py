@@ -7,7 +7,7 @@ READING_FIELDS = {
     "mw": ("active_power_mw", "mw"),
     "kv": ("voltage_kv", "kv"),
     "mvar": ("reactive_power_mvar", "mvar"),
-    "pf": ("power_factor", "pf"),
+    "pf": ("power_factor", "pf", "power factor", "powerfactor", "cosphi", "cos_phi", "cos φ"),
     "hz": ("frequency_hz", "hz", "f"),
     "tdd": ("total_demand_distortion", "tdd"),
     "thdv": ("voltage_thd", "thdv"),
@@ -37,6 +37,23 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _measurement_value(measurements: dict[str, Any], aliases: tuple[str, ...]) -> Any:
+    for alias in aliases:
+        if alias in measurements:
+            return measurements[alias]
+
+    # Read legacy records whose source key used different case or separators.
+    compact = {
+        "".join(character for character in str(key).casefold() if character.isalnum() or character == "φ"): value
+        for key, value in measurements.items()
+    }
+    for alias in aliases:
+        normalized_alias = "".join(character for character in alias.casefold() if character.isalnum() or character == "φ")
+        if normalized_alias in compact:
+            return compact[normalized_alias]
+    return None
+
+
 def canonical_reading(
     station_id: str | None,
     unit_id: str | None,
@@ -50,7 +67,7 @@ def canonical_reading(
         "ts": explicit_isoformat(ts),
     }
     for field, aliases in READING_FIELDS.items():
-        value = next((measurements[key] for key in aliases if key in measurements), None)
+        value = _measurement_value(measurements, aliases)
         number = _number(value)
         if field == "pf" and number is not None and not -1 <= number <= 1:
             number = None

@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     environment: str = "development"
     api_v1_prefix: str = "/api/v1"
     database_url: str = "postgresql+asyncpg://telemetry:telemetry@localhost:5432/telemetry"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout_seconds: int = 30
     redis_url: str = "redis://localhost:6379/0"
     mqtt_host: str = "localhost"
     mqtt_port: int = 8883
@@ -23,6 +26,10 @@ class Settings(BaseSettings):
     redis_ingest_group: str = "telemetry-persistence"
     redis_ingest_consumer: str = "persistor-1"
     redis_stream_maxlen: int = 1_000_000
+    redis_ingest_backpressure_threshold: int = 950_000
+    redis_ingest_max_attempts: int = 10
+    redis_ingest_dead_letter_stream: str = "telemetry:ingest:dead-letter"
+    redis_ingest_batch_size: int = 250
     online_threshold_seconds: int = 30
     api_keys: str = ""
     cors_origins: str = "http://localhost:3000"

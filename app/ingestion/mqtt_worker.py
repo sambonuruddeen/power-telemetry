@@ -1,4 +1,4 @@
-import json, ssl, logging
+import hashlib, json, ssl, logging
 import paho.mqtt.client as mqtt
 from redis import Redis
 from app.core.config import settings
@@ -7,6 +7,13 @@ from app.ingestion.normalizer import normalize_message
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("mqtt-ingestor")
 r = Redis.from_url(settings.redis_url, decode_responses=True)
+
+
+def delivery_key(topic: str, packet_id: int, payload: bytes, record_index: int) -> str:
+    payload_digest = hashlib.sha256(payload).hexdigest()
+    return hashlib.sha256(
+        f"{topic}|{packet_id}|{payload_digest}|{record_index}".encode()
+    ).hexdigest()
 
 def on_connect(client, userdata, flags, reason_code, properties):
     if reason_code == 0:
@@ -20,8 +27,28 @@ def on_message(client, userdata, msg):
         raw = msg.payload.decode("utf-8", errors="replace")
         try: payload = json.loads(raw)
         except json.JSONDecodeError: payload = raw
-        for record in normalize_message(msg.topic, payload):
-            r.xadd(settings.redis_ingest_stream, {"record": json.dumps(record, separators=(",", ":"))}, maxlen=settings.redis_stream_maxlen, approximate=True)
+        records = normalize_message(msg.topic, payload)
+        stream_length = r.xlen(settings.redis_ingest_stream)
+        if stream_length + len(records) >= settings.redis_ingest_backpressure_threshold:
+            raise RuntimeError(
+                f"Redis ingestion stream would exceed backpressure threshold: "
+                f"{stream_length} + {len(records)}"
+            )
+        for index, record in enumerate(records):
+            # The packet id is stable across MQTT redelivery while the payload
+            # digest prevents reuse of a packet id for a different message from
+            # colliding with the prior delivery. This is internal stream data;
+            # it is not added to the API or telemetry event payloads.
+            dedupe_key = delivery_key(msg.topic, msg.mid, msg.payload, index)
+            r.xadd(
+                settings.redis_ingest_stream,
+                {
+                    "record": json.dumps(record, separators=(",", ":")),
+                    "dedupe_key": dedupe_key,
+                },
+                maxlen=settings.redis_stream_maxlen,
+                approximate=False,
+            )
         if msg.qos > 0: client.ack(msg.mid, msg.qos)
     except Exception:
         log.exception("Failed to enqueue MQTT message from %s", msg.topic)

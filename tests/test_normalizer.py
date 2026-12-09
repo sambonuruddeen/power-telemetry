@@ -65,6 +65,18 @@ def test_bilateral_transformer_harmonics_reach_canonical_reading():
         "thdic": 2.05,
     }
 
+
+def test_power_factor_aliases_reach_the_canonical_api_field():
+    for key in ("PF", "Power Factor", "powerFactor", "cosphi", "cos_phi", "cos φ"):
+        rows = normalize_message(
+            "station/unit/pd",
+            {"units": [{"id": "unit1", "pd": {key: "0.95"}}]},
+        )
+
+        assert rows[0]["measurements"]["power_factor"] == 0.95
+        reading = canonical_reading("station", "unit1", rows[0]["received_at"], rows[0]["measurements"])
+        assert reading["pf"] == 0.95
+
 def test_non_json_error_payload_preserved():
     rows = normalize_message("mesl/foo/error", "DFW")
     assert rows[0]["measurement_type"] == "status"
