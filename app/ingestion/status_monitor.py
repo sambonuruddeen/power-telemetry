@@ -14,12 +14,21 @@ async def run():
         now = datetime.now(timezone.utc)
         cutoff = now.timestamp() - settings.online_threshold_seconds
         async with SessionLocal() as db:
-            rows = (await db.scalars(select(DeviceStatus).where(DeviceStatus.status == "online"))).all()
-            for row in rows:
+            rows = (await db.execute(
+                select(DeviceStatus, Station)
+                .join(Station, Station.id == DeviceStatus.station_id)
+                .where(DeviceStatus.status == "online")
+            )).all()
+            publish_pipe = redis.pipeline(transaction=False)
+            stale_count = 0
+            for row, station in rows:
                 if row.last_seen_at.timestamp() < cutoff:
                     row.status = "offline"
-                    station = await db.get(Station, row.station_id)
-                    await redis.publish("telemetry:events", json.dumps({"event": "device.offline", "data": {"station_id": station.code if station else None, "station": {"station_code": station.code, "station_name": station.name, "classification": station.classification} if station else None, "last_seen_at": row.last_seen_at.isoformat()}}))
+                    publish_pipe.publish("telemetry:events", json.dumps({"event": "device.offline", "data": {"station_id": station.code if station else None, "station": {"station_code": station.code, "station_name": station.name, "classification": station.classification} if station else None, "last_seen_at": row.last_seen_at.isoformat()}}))
+                    stale_count += 1
+            if stale_count:
+                await publish_pipe.execute()
+            await publish_pipe.aclose()
             await db.commit()
         await asyncio.sleep(10)
 

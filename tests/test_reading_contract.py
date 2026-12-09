@@ -49,6 +49,12 @@ def test_canonical_reading_uses_null_for_invalid_values_and_pf_out_of_range():
     assert reading["kv"] is None
 
 
+def test_canonical_reading_accepts_legacy_power_factor_key_spellings():
+    for key in ("Power Factor", "powerFactor", "cosphi", "cos_phi", "cos φ"):
+        reading = canonical_reading("station", "unit1", None, {key: "0.95"})
+        assert reading["pf"] == 0.95
+
+
 def test_canonical_reading_includes_normalized_harmonic_measurements():
     reading = canonical_reading(
         "phoenix-steel-ikorodu",

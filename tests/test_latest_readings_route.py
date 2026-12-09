@@ -26,6 +26,10 @@ class LatestDatabase:
         self.calls += 1
         return ScalarRows(self.results.pop(0))
 
+    async def execute(self, _query):
+        self.calls += 1
+        return ScalarRows(self.results.pop(0))
+
 
 class Pipeline:
     def __init__(self, cached_hashes):

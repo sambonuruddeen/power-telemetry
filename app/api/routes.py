@@ -122,7 +122,25 @@ async def station_latest(station_id: str, _=Depends(require_scope("read")), db: 
     latest_items = await redis.hgetall(f"telemetry:latest:station:{station.id}")
     if latest_items:
         return {"station_id": station.code, "equipment": [json.loads(v) for v in latest_items.values()]}
-    row = await db.scalar(select(TelemetryReading).where(TelemetryReading.station_id == station.id).order_by(desc(TelemetryReading.received_at)).limit(1))
+    row = (await db.execute(
+        select(
+            TelemetryReading.id,
+            TelemetryReading.station_id,
+            TelemetryReading.equipment_id,
+            TelemetryReading.topic,
+            TelemetryReading.source_id,
+            TelemetryReading.equipment_external_id,
+            TelemetryReading.equipment_type,
+            TelemetryReading.measurement_type,
+            TelemetryReading.measurements,
+            TelemetryReading.source_time,
+            TelemetryReading.received_at,
+            TelemetryReading.quality_flags,
+        )
+        .where(TelemetryReading.station_id == station.id)
+        .order_by(desc(TelemetryReading.received_at), desc(TelemetryReading.id))
+        .limit(1)
+    )).first()
     if not row: return {"station_id": station.code, "status": "no_data"}
     return reading_dict(row)
 
@@ -163,11 +181,17 @@ async def fleet_latest(response: Response, _=Depends(require_scope("read")), db:
             TelemetryReading.id.label("reading_id"),
             func.row_number().over(
                 partition_by=TelemetryReading.equipment_id,
-                order_by=desc(TelemetryReading.received_at),
+                order_by=(desc(TelemetryReading.received_at), desc(TelemetryReading.id)),
             ).label("position"),
         ).where(TelemetryReading.equipment_id.in_(missing_unit_ids)).subquery()
-        rows = (await db.scalars(
-            select(TelemetryReading).join(ranked, TelemetryReading.id == ranked.c.reading_id).where(ranked.c.position == 1)
+        rows = (await db.execute(
+            select(
+                TelemetryReading.equipment_id,
+                TelemetryReading.received_at,
+                TelemetryReading.measurements,
+            )
+            .join(ranked, TelemetryReading.id == ranked.c.reading_id)
+            .where(ranked.c.position == 1)
         )).all()
         for row in rows:
             latest_by_equipment[str(row.equipment_id)] = {
@@ -222,11 +246,33 @@ async def fleet_history(
         *equipment_filters
     ).order_by(Equipment.external_id))).all()
     unit_ids = [unit.id for unit in units]
-    rows = (await db.scalars(select(TelemetryReading).where(
-        TelemetryReading.equipment_id.in_(unit_ids),
-        TelemetryReading.received_at >= start,
-        TelemetryReading.received_at <= end,
-    ).order_by(TelemetryReading.received_at))).all() if unit_ids else []
+    if unit_ids:
+        bucket = func.floor(
+            func.extract("epoch", TelemetryReading.received_at - start)
+            / (resolution * 60)
+        ).label("bucket")
+        ranked = select(
+            TelemetryReading.equipment_id,
+            TelemetryReading.equipment_external_id,
+            TelemetryReading.received_at,
+            TelemetryReading.measurements,
+            bucket,
+            func.row_number().over(
+                partition_by=(TelemetryReading.equipment_id, bucket),
+                order_by=(desc(TelemetryReading.received_at), desc(TelemetryReading.id)),
+            ).label("position"),
+        ).where(
+            TelemetryReading.equipment_id.in_(unit_ids),
+            TelemetryReading.received_at >= start,
+            TelemetryReading.received_at <= end,
+        ).subquery()
+        rows = (await db.execute(
+            select(ranked)
+            .where(ranked.c.position == 1)
+            .order_by(ranked.c.received_at)
+        )).all()
+    else:
+        rows = []
 
     return {
         "station_id": station.code,
@@ -245,8 +291,25 @@ async def station_history(station_id: str, start: datetime = Query(alias="from")
     if interval not in {"raw", "1m", "5m", "1h"}: raise HTTPException(422, "interval must be raw, 1m, 5m or 1h; aggregates are not enabled yet")
     if interval != "raw": raise HTTPException(501, "Aggregate views are planned; raw telemetry is currently available")
     limit = min(max(limit, 1), settings.history_max_limit)
-    q = select(TelemetryReading).where(TelemetryReading.station_id == station.id, TelemetryReading.received_at >= start, TelemetryReading.received_at <= end).order_by(TelemetryReading.received_at).limit(limit).offset(offset)
-    rows = (await db.scalars(q)).all()
+    q = select(
+        TelemetryReading.id,
+        TelemetryReading.station_id,
+        TelemetryReading.equipment_id,
+        TelemetryReading.topic,
+        TelemetryReading.source_id,
+        TelemetryReading.equipment_external_id,
+        TelemetryReading.equipment_type,
+        TelemetryReading.measurement_type,
+        TelemetryReading.measurements,
+        TelemetryReading.source_time,
+        TelemetryReading.received_at,
+        TelemetryReading.quality_flags,
+    ).where(
+        TelemetryReading.station_id == station.id,
+        TelemetryReading.received_at >= start,
+        TelemetryReading.received_at <= end,
+    ).order_by(TelemetryReading.received_at, TelemetryReading.id).limit(limit).offset(offset)
+    rows = (await db.execute(q)).all()
     return {"data": [reading_dict(x) for x in rows], "pagination": {"limit": limit, "offset": offset, "returned": len(rows)}}
 
 @router.get("/stations/{station_id}/status")
@@ -261,7 +324,6 @@ async def station_status(station_id: str, _=Depends(require_scope("read")), db: 
 async def summary(_=Depends(require_scope("read")), db: AsyncSession=Depends(get_session)):
     total = await db.scalar(select(func.count(Station.id)).where(Station.active.is_(True)))
     classes = (await db.execute(select(Station.classification, func.count(Station.id)).where(Station.active.is_(True)).group_by(Station.classification))).all()
-    latest = (await db.scalars(select(TelemetryReading).order_by(desc(TelemetryReading.received_at)).limit(500))).all()
     return {"station_count": total or 0, "classification_counts": {k:v for k,v in classes}, "note": "Fleet active-power totals are intentionally omitted until latest-per-equipment aggregation and equipment inclusion rules are configured."}
 
 @router.get("/admin/unknown-topics")

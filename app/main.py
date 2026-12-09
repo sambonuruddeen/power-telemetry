@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+import logging
+from time import perf_counter
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
@@ -19,6 +21,38 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 app = FastAPI(title=settings.app_name, version="1.0.0", description="Live power-station telemetry ingestion and data API", lifespan=lifespan)
+
+request_log = logging.getLogger("api.performance")
+request_log.setLevel(logging.INFO)
+
+
+@app.middleware("http")
+async def record_request_metrics(request, call_next):
+    started = perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        request_log.exception(
+            "api_request_failed method=%s path=%s duration_ms=%.2f",
+            request.method,
+            request.url.path,
+            (perf_counter() - started) * 1000,
+        )
+        raise
+
+    route = request.scope.get("route")
+    route_template = getattr(route, "path", request.url.path)
+    request_log.info(
+        "api_request method=%s route=%s status=%s duration_ms=%.2f response_bytes=%s",
+        request.method,
+        route_template,
+        response.status_code,
+        (perf_counter() - started) * 1000,
+        response.headers.get("content-length", "unknown"),
+    )
+    return response
+
+
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["X-API-Key", "Content-Type"])
 app.include_router(api_router, prefix=settings.api_v1_prefix)
 app.include_router(ws_router, prefix=settings.api_v1_prefix)

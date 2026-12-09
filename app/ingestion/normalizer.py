@@ -2,10 +2,21 @@ from datetime import datetime, timezone
 from typing import Any
 
 ALIASES = {
-    "mw": "active_power_mw", "a": "current_a", "A": "current_a",
-    "v": "voltage_kv", "V": "voltage_kv", "mx": "reactive_power_mvar", "mvar": "reactive_power_mvar",
-    "pf": "power_factor", "f": "frequency_hz", "tdd": "total_demand_distortion",
-    "thdv": "voltage_thd", "thdia": "current_thd_a", "thdib": "current_thd_b", "thdic": "current_thd_c"
+    "mw": "active_power_mw",
+    "a": "current_a",
+    "v": "voltage_kv",
+    "mx": "reactive_power_mvar",
+    "mvar": "reactive_power_mvar",
+    "pf": "power_factor",
+    "powerfactor": "power_factor",
+    "cosphi": "power_factor",
+    "cosφ": "power_factor",
+    "f": "frequency_hz",
+    "tdd": "total_demand_distortion",
+    "thdv": "voltage_thd",
+    "thdia": "current_thd_a",
+    "thdib": "current_thd_b",
+    "thdic": "current_thd_c",
 }
 COLLECTIONS = {"units": "generator", "lines": "line", "transformers": "transformer"}
 VALUE_KEYS = ("pd", "td", "gd", "d")
@@ -23,7 +34,9 @@ def numeric(value: Any):
 def normalize_measurements(raw: dict) -> tuple[dict, list[str]]:
     result, flags = {}, []
     for key, value in raw.items():
-        name = ALIASES.get(key, key.lower())
+        raw_name = str(key).strip().casefold()
+        compact_name = "".join(character for character in raw_name if character.isalnum() or character == "φ")
+        name = ALIASES.get(compact_name, raw_name)
         val = numeric(value)
         result[name] = val
         if isinstance(val, (int, float)):
