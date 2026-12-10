@@ -88,7 +88,7 @@ The following gaps were found and addressed in the persistor implementation:
 2. Equipment, unknown-topic, telemetry, and device-status writes now use PostgreSQL conflict-safe upserts.
 3. Stream batches are processed in one outer transaction with per-record savepoints. A failed record rolls back independently while successful records can commit together.
 4. Failed records now retry with bounded attempts and move to a dead-letter stream after the configured limit.
-5. MQTT enqueue checks stream length before writing and uses exact trimming with a lower backpressure threshold, preventing normal writes from trimming unprocessed entries.
+5. MQTT enqueue measures consumer-group backlog (pending entries plus unread lag), not total retained stream length. Before the stream reaches its physical max length, it trims only the acknowledged prefix before the oldest pending entry (or before the group's last-delivered ID when there are no pending entries). It rejects enqueueing if backlog or physical capacity remains over its threshold, avoiding trimming unprocessed entries while allowing old acknowledged entries to be reclaimed.
 6. Consumer-group pending entries remain recoverable through `XAUTOCLAIM`; batch size is configurable and bounded.
 
 Remaining operational requirement: configure alerts for backpressure, pending-entry age, dead-letter growth, and stream length, and validate the retention threshold against the maximum restart window.
