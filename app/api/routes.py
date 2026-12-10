@@ -67,14 +67,12 @@ async def list_stations(request: Request, response: Response, classification: st
         units_by_station.setdefault(equipment.station_id, []).append({
             "id": equipment.external_id,
             "name": equipment.name or equipment.external_id,
-            "equipment_type": equipment.equipment_type,
             "capacity_mw": equipment.capacity_mw,
             "nominal_kv": equipment.nominal_kv,
         })
     catalog = [{
         "id": station.code,
         "name": station.name,
-        "classification": station.classification,
         "type": station_type(station.technology),
         "zone": station.location,
         "units": units_by_station.get(station.id, []),
@@ -212,9 +210,6 @@ async def fleet_latest(response: Response, _=Depends(require_scope("read")), db:
         ))
     return {
         "server_time": server_time,
-        "station_classifications": {
-            station.code: station.classification for station in stations
-        },
         "readings": readings,
     }
 
@@ -276,7 +271,6 @@ async def fleet_history(
 
     return {
         "station_id": station.code,
-        "classification": station.classification,
         "from": start.isoformat(),
         "to": end.isoformat(),
         "resolution_min": resolution,

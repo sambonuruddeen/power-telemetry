@@ -43,7 +43,7 @@ def test_line_payload_is_normalized():
     assert rows[0]["equipment_external_id"] == "line1"
     assert rows[0]["measurements"] == {"active_power_mw": 2.5, "voltage_kv": 33.0}
 
-def test_bilateral_transformer_harmonics_reach_canonical_reading():
+def test_bilateral_transformer_harmonics_remain_normalized_metadata():
     payload = {
         "id": "pheonix",
         "t": "12:9:20",
@@ -54,15 +54,17 @@ def test_bilateral_transformer_harmonics_reach_canonical_reading():
         }}],
     }
     row = normalize_message("ndphc/pheonix/ogun/pd", payload)[0]
-    reading = canonical_reading("phoenix-steel-ikorodu", "pt1", row["received_at"], row["measurements"])
 
     assert row["equipment_type"] == "transformer"
-    assert {key: reading[key] for key in ("tdd", "thdv", "thdia", "thdib", "thdic")} == {
-        "tdd": 11.67,
-        "thdv": 0.91,
-        "thdia": 2.4,
-        "thdib": 3.24,
-        "thdic": 2.05,
+    assert {key: row["measurements"][key] for key in (
+        "total_demand_distortion", "voltage_thd", "current_thd_a",
+        "current_thd_b", "current_thd_c",
+    )} == {
+        "total_demand_distortion": 11.67,
+        "voltage_thd": 0.91,
+        "current_thd_a": 2.4,
+        "current_thd_b": 3.24,
+        "current_thd_c": 2.05,
     }
 
 

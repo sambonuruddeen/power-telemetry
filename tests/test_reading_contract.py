@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
+import re
 
+from app.api.routes import station_type
 from app.services.readings import aligned_history_series, canonical_reading
 
 
@@ -27,12 +29,21 @@ def test_canonical_reading_projects_measurements_and_preserves_zero():
         "mvar": 0.53,
         "pf": -0.998,
         "hz": 50.02,
-        "tdd": None,
-        "thdv": None,
-        "thdia": None,
-        "thdib": None,
-        "thdic": None,
     }
+    for field in ("mw", "kv", "mvar", "pf", "hz"):
+        assert isinstance(reading[field], (int, float)) and not isinstance(reading[field], bool)
+    assert re.search(r"[+-]\d{2}:?\d{2}$", reading["ts"])
+
+
+def test_naive_timestamp_is_projected_as_explicit_utc_offset():
+    reading = canonical_reading(
+        "kashimbila",
+        "unit1",
+        datetime(2026, 12, 7, 14, 5),
+        {},
+    )
+
+    assert reading["ts"].endswith("+00:00")
 
 
 def test_canonical_reading_uses_null_for_invalid_values_and_pf_out_of_range():
@@ -55,27 +66,34 @@ def test_canonical_reading_accepts_legacy_power_factor_key_spellings():
         assert reading["pf"] == 0.95
 
 
-def test_canonical_reading_includes_normalized_harmonic_measurements():
+def test_canonical_reading_rejects_nonfinite_and_out_of_range_measurements():
     reading = canonical_reading(
-        "phoenix-steel-ikorodu",
-        "pt1",
-        "2026-12-07T12:09:20+00:00",
+        "station",
+        "unit1",
+        "2026-12-07T14:05:00+01:00",
         {
-            "total_demand_distortion": "11.67",
-            "voltage_thd": "0.91",
-            "current_thd_a": "2.40",
-            "current_thd_b": "3.24",
-            "current_thd_c": "2.05",
+        "active_power_mw": "inf",
+        "voltage_kv": True,
+        "reactive_power_mvar": "nan",
+        "power_factor": "-1.01",
+        "frequency_hz": "50.02",
         },
     )
 
-    assert {key: reading[key] for key in ("tdd", "thdv", "thdia", "thdib", "thdic")} == {
-        "tdd": 11.67,
-        "thdv": 0.91,
-        "thdia": 2.4,
-        "thdib": 3.24,
-        "thdic": 2.05,
-    }
+    assert reading["mw"] is None
+    assert reading["kv"] is None
+    assert reading["mvar"] is None
+    assert reading["pf"] is None
+    assert isinstance(reading["hz"], float)
+    assert reading["hz"] == 50.02
+
+
+def test_station_type_is_limited_to_documented_enum():
+    assert station_type("gas") == "gas"
+    assert station_type("hydro") == "hydro"
+    assert station_type("steam") == "steam"
+    assert station_type(None) == "other"
+    assert station_type("nuclear") == "other"
 
 
 def test_history_series_aligns_buckets_and_leaves_silent_buckets_null():
@@ -93,7 +111,7 @@ def test_history_series_aligns_buckets_and_leaves_silent_buckets_null():
     result = aligned_history_series([unit], rows, start, end, 1, "station")
 
     assert result[0]["unit_id"] == "unit1"
-    assert result[0]["equipment_type"] == "generator"
+    assert set(result[0]) == {"unit_id", "series"}
     assert result[0]["series"]["mw"] == [4.0, 5.0, None]
-    assert result[0]["series"]["tdd"] == [1.1, None, None]
+    assert set(result[0]["series"]) == {"mw", "kv", "mvar", "pf", "hz"}
     assert len(result[0]["series"]["hz"]) == 3

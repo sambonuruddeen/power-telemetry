@@ -124,6 +124,9 @@ def test_persist_creates_main_equipment_and_publishes_matching_reading(monkeypat
     )
     assert record["equipment_external_id"] == "main"
     assert record["equipment_id"] is not None
+    assert set(telemetry_event["data"]) == {
+        "station_id", "unit_id", "ts", "mw", "kv", "mvar", "pf", "hz",
+    }
     assert telemetry_event["data"]["unit_id"] == "main"
     assert telemetry_event["data"]["mw"] == 37.9
     assert json.loads(next(iter(fake_redis.hashes.values()))["station:main"])["equipment_id"] == record["equipment_id"]

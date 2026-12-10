@@ -78,3 +78,48 @@ def test_fleet_latest_batches_redis_and_queries_postgres_only_for_cache_misses(m
     assert response.headers["Cache-Control"] == "no-store"
     assert [reading["mw"] for reading in result["readings"]] == [9.57, 8.5]
     assert [reading["unit_id"] for reading in result["readings"]] == ["unit1", "unit2"]
+    assert set(result) == {"server_time", "readings"}
+    assert set(result["readings"][0]) == {"station_id", "unit_id", "ts", "mw", "kv", "mvar", "pf", "hz"}
+
+
+class CatalogDatabase:
+    def __init__(self, stations, equipment):
+        self.results = [stations, equipment]
+
+    async def scalars(self, _query):
+        return ScalarRows(self.results.pop(0))
+
+
+def test_station_catalog_has_only_documented_station_and_unit_fields():
+    station_id = uuid.uuid4()
+    station = SimpleNamespace(
+        id=station_id,
+        code="kashimbila",
+        name="KASHIMBILA",
+        technology="hydro",
+        location="Taraba",
+        classification="genco",
+    )
+    unit = SimpleNamespace(
+        station_id=station_id,
+        external_id="unit1",
+        name="UNIT1",
+        equipment_type="generator",
+        capacity_mw=10,
+        nominal_kv=6.6,
+    )
+    request = SimpleNamespace(headers={"if-none-match": ""})
+    response = Response()
+
+    result = asyncio.run(routes.list_stations(
+        request,
+        response,
+        db=CatalogDatabase([station], [unit]),
+    ))
+
+    assert set(result) == {"server_time", "stations"}
+    assert set(result["stations"][0]) == {"id", "name", "type", "zone", "units"}
+    assert set(result["stations"][0]["units"][0]) == {
+        "id", "name", "capacity_mw", "nominal_kv",
+    }
+    assert response.headers["Cache-Control"] == "private, max-age=300, must-revalidate"
