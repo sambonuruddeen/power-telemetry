@@ -16,60 +16,63 @@ def delivery_key(topic: str, packet_id: int, payload: bytes, record_index: int) 
     ).hexdigest()
 
 
+
+
+
+
+
+
+
+
+
+
+
 def ensure_stream_capacity(redis_client, record_count: int):
     stream = settings.redis_ingest_stream
+
+    # A freshly cleared Redis database has no stream yet.
+    if not redis_client.exists(stream):
+        return
+
+    groups = redis_client.xinfo_groups(stream)
+
     group = next(
         (
             info
-            for info in redis_client.xinfo_groups(stream)
+            for info in groups
             if info.get("name") == settings.redis_ingest_group
         ),
         None,
     )
+
     if group is None:
-        raise RuntimeError(
-            f"Redis consumer group {settings.redis_ingest_group!r} "
-            f"does not exist for stream {stream!r}"
-        )
+        # Allow initial messages to be enqueued.
+        # The persistence worker creates the consumer group
+        # using XGROUP CREATE ... MKSTREAM.
+        return
 
     pending_count = int(group.get("pending", 0))
     stream_length = redis_client.xlen(stream)
-    if (
-        stream_length + record_count > settings.redis_stream_maxlen
-        or (
-            group.get("lag") is None
-            and stream_length + record_count
-            >= settings.redis_ingest_backpressure_threshold
-        )
-    ):
-        if pending_count:
-            pending = redis_client.xpending_range(
-                stream, settings.redis_ingest_group, "-", "+", 1
-            )
-            trim_boundary = pending[0].get("message_id") if pending else None
-        else:
-            trim_boundary = group.get("last-delivered-id")
-
-        if trim_boundary and str(trim_boundary) != "0-0":
-            redis_client.xtrim(
-                stream,
-                minid=trim_boundary,
-                approximate=False,
-            )
-            stream_length = redis_client.xlen(stream)
 
     lag = group.get("lag")
-    backlog = pending_count + int(lag) if lag is not None else stream_length
+    backlog = (
+        pending_count + int(lag)
+        if lag is not None
+        else stream_length
+    )
+
     if backlog + record_count >= settings.redis_ingest_backpressure_threshold:
         raise RuntimeError(
             "Redis ingestion backlog would exceed backpressure threshold: "
             f"{backlog} + {record_count}"
         )
+
     if stream_length + record_count > settings.redis_stream_maxlen:
         raise RuntimeError(
             "Redis ingestion stream contains untrimmed entries at capacity: "
             f"{stream_length} + {record_count}"
         )
+
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
