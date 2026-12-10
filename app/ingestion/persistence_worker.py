@@ -144,6 +144,32 @@ async def persist_batch(items: list[tuple[str, dict]]) -> tuple[list[str], list[
             failed_items.append((stream_id, record, exc))
     return successful_ids, failed_items
 
+
+async def acknowledge_success(message_id: str):
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.xack(settings.redis_ingest_stream, settings.redis_ingest_group, message_id)
+        pipe.xdel(settings.redis_ingest_stream, message_id)
+        pipe.delete(f"telemetry:attempts:{message_id}")
+        await pipe.execute()
+
+
+async def move_to_dead_letter(message_id: str, fields: dict, exc: Exception, attempts: int):
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.xadd(
+            settings.redis_ingest_dead_letter_stream,
+            {
+                **fields,
+                "stream_id": message_id,
+                "error": str(exc)[:1000],
+                "attempts": str(attempts),
+            },
+        )
+        pipe.xack(settings.redis_ingest_stream, settings.redis_ingest_group, message_id)
+        pipe.xdel(settings.redis_ingest_stream, message_id)
+        pipe.delete(f"telemetry:attempts:{message_id}")
+        await pipe.execute()
+
+
 async def run():
     try: await redis.xgroup_create(settings.redis_ingest_stream, settings.redis_ingest_group, id="0", mkstream=True)
     except Exception as exc:
@@ -155,16 +181,7 @@ async def run():
         attempts = await redis.incr(attempts_key)
         await redis.expire(attempts_key, 86400)
         if attempts >= settings.redis_ingest_max_attempts:
-            await redis.xadd(
-                settings.redis_ingest_dead_letter_stream,
-                {
-                    **fields,
-                    "stream_id": message_id,
-                    "error": str(exc)[:1000],
-                    "attempts": str(attempts),
-                },
-            )
-            await redis.xack(settings.redis_ingest_stream, settings.redis_ingest_group, message_id)
+            await move_to_dead_letter(message_id, fields, exc, attempts)
             log.error("Moved stream item %s to dead-letter stream after %s attempts", message_id, attempts)
 
     async def handle(messages):
@@ -180,8 +197,7 @@ async def run():
 
         successful_ids, failed_items = await persist_batch(items) if items else ([], [])
         for message_id in successful_ids:
-            await redis.xack(settings.redis_ingest_stream, settings.redis_ingest_group, message_id)
-            await redis.delete(f"telemetry:attempts:{message_id}")
+            await acknowledge_success(message_id)
         for message_id, record, exc in failed_items:
             await fail_item(message_id, {"record": json.dumps(record)}, exc)
         for message_id, fields, exc in parse_failures:

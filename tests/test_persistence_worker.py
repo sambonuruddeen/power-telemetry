@@ -50,6 +50,12 @@ class FakeRedis:
     def __init__(self):
         self.published = []
         self.hashes = {}
+        self.pipelines = []
+
+    def pipeline(self, transaction):
+        pipeline = FakeRedisPipeline(transaction)
+        self.pipelines.append(pipeline)
+        return pipeline
 
     async def publish(self, channel, value):
         self.published.append((channel, json.loads(value)))
@@ -62,6 +68,33 @@ class FakeRedis:
 
     async def set(self, *_args, **_kwargs):
         return True
+
+
+class FakeRedisPipeline:
+    def __init__(self, transaction):
+        self.transaction = transaction
+        self.commands = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+    def xack(self, *args):
+        self.commands.append(("xack", args))
+
+    def xdel(self, *args):
+        self.commands.append(("xdel", args))
+
+    def xadd(self, *args):
+        self.commands.append(("xadd", args))
+
+    def delete(self, *args):
+        self.commands.append(("delete", args))
+
+    async def execute(self):
+        return []
 
 
 def test_persist_creates_main_equipment_and_publishes_matching_reading(monkeypatch):
@@ -124,3 +157,56 @@ def test_persist_batch_commits_and_publishes_without_changing_event_shape(monkey
     )
     assert set(telemetry_event) == {"event", "data", "meta"}
     assert telemetry_event["data"]["mw"] == 37.9
+
+
+def test_success_acknowledgement_and_cleanup_are_transactional(monkeypatch):
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(persistence_worker, "redis", fake_redis)
+
+    asyncio.run(persistence_worker.acknowledge_success("stream-1"))
+
+    pipeline = fake_redis.pipelines[0]
+    assert pipeline.transaction is True
+    assert [name for name, _ in pipeline.commands] == ["xack", "xdel", "delete"]
+    assert pipeline.commands[0][1] == (
+        persistence_worker.settings.redis_ingest_stream,
+        persistence_worker.settings.redis_ingest_group,
+        "stream-1",
+    )
+    assert pipeline.commands[1][1] == (
+        persistence_worker.settings.redis_ingest_stream,
+        "stream-1",
+    )
+    assert pipeline.commands[2][1] == ("telemetry:attempts:stream-1",)
+
+
+def test_dead_letter_move_is_atomic_and_keeps_dead_letter_stream_separate(monkeypatch):
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(persistence_worker, "redis", fake_redis)
+
+    asyncio.run(
+        persistence_worker.move_to_dead_letter(
+            "stream-1", {"record": '{"mw":1}'}, ValueError("invalid record"), 10
+        )
+    )
+
+    pipeline = fake_redis.pipelines[0]
+    assert pipeline.transaction is True
+    assert [name for name, _ in pipeline.commands] == [
+        "xadd",
+        "xack",
+        "xdel",
+        "delete",
+    ]
+    assert pipeline.commands[0][1][0] == persistence_worker.settings.redis_ingest_dead_letter_stream
+    assert pipeline.commands[0][1][1] == {
+        "record": '{"mw":1}',
+        "stream_id": "stream-1",
+        "error": "invalid record",
+        "attempts": "10",
+    }
+    assert pipeline.commands[1][1][0] == persistence_worker.settings.redis_ingest_stream
+    assert pipeline.commands[2][1] == (
+        persistence_worker.settings.redis_ingest_stream,
+        "stream-1",
+    )
