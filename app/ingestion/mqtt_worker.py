@@ -15,6 +15,63 @@ def delivery_key(topic: str, packet_id: int, payload: bytes, record_index: int) 
         f"{topic}|{packet_id}|{payload_digest}|{record_index}".encode()
     ).hexdigest()
 
+
+def ensure_stream_capacity(redis_client, record_count: int):
+    stream = settings.redis_ingest_stream
+    group = next(
+        (
+            info
+            for info in redis_client.xinfo_groups(stream)
+            if info.get("name") == settings.redis_ingest_group
+        ),
+        None,
+    )
+    if group is None:
+        raise RuntimeError(
+            f"Redis consumer group {settings.redis_ingest_group!r} "
+            f"does not exist for stream {stream!r}"
+        )
+
+    pending_count = int(group.get("pending", 0))
+    stream_length = redis_client.xlen(stream)
+    if (
+        stream_length + record_count > settings.redis_stream_maxlen
+        or (
+            group.get("lag") is None
+            and stream_length + record_count
+            >= settings.redis_ingest_backpressure_threshold
+        )
+    ):
+        if pending_count:
+            pending = redis_client.xpending_range(
+                stream, settings.redis_ingest_group, "-", "+", 1
+            )
+            trim_boundary = pending[0].get("message_id") if pending else None
+        else:
+            trim_boundary = group.get("last-delivered-id")
+
+        if trim_boundary and str(trim_boundary) != "0-0":
+            redis_client.xtrim(
+                stream,
+                minid=trim_boundary,
+                approximate=False,
+            )
+            stream_length = redis_client.xlen(stream)
+
+    lag = group.get("lag")
+    backlog = pending_count + int(lag) if lag is not None else stream_length
+    if backlog + record_count >= settings.redis_ingest_backpressure_threshold:
+        raise RuntimeError(
+            "Redis ingestion backlog would exceed backpressure threshold: "
+            f"{backlog} + {record_count}"
+        )
+    if stream_length + record_count > settings.redis_stream_maxlen:
+        raise RuntimeError(
+            "Redis ingestion stream contains untrimmed entries at capacity: "
+            f"{stream_length} + {record_count}"
+        )
+
+
 def on_connect(client, userdata, flags, reason_code, properties):
     if reason_code == 0:
         topics = [x.strip() for x in settings.mqtt_topics.split(",") if x.strip()]
@@ -28,12 +85,7 @@ def on_message(client, userdata, msg):
         try: payload = json.loads(raw)
         except json.JSONDecodeError: payload = raw
         records = normalize_message(msg.topic, payload)
-        stream_length = r.xlen(settings.redis_ingest_stream)
-        if stream_length + len(records) >= settings.redis_ingest_backpressure_threshold:
-            raise RuntimeError(
-                f"Redis ingestion stream would exceed backpressure threshold: "
-                f"{stream_length} + {len(records)}"
-            )
+        ensure_stream_capacity(r, len(records))
         for index, record in enumerate(records):
             # The packet id is stable across MQTT redelivery while the payload
             # digest prevents reuse of a packet id for a different message from
