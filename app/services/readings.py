@@ -9,11 +9,6 @@ READING_FIELDS = {
     "mvar": ("reactive_power_mvar", "mvar"),
     "pf": ("power_factor", "pf", "power factor", "powerfactor", "cosphi", "cos_phi", "cos φ"),
     "hz": ("frequency_hz", "hz", "f"),
-    "tdd": ("total_demand_distortion", "tdd"),
-    "thdv": ("voltage_thd", "thdv"),
-    "thdia": ("current_thd_a", "thdia"),
-    "thdib": ("current_thd_b", "thdib"),
-    "thdic": ("current_thd_c", "thdic"),
 }
 
 
@@ -90,6 +85,5 @@ def aligned_history_series(units, rows, start: datetime, end: datetime, resoluti
             target[field][bucket] = canonical[field]
     return [{
         "unit_id": unit.external_id,
-        "equipment_type": unit.equipment_type,
         "series": values_by_unit[unit.id],
     } for unit in units]
